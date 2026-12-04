@@ -2,8 +2,8 @@
 """Send the current Zed selection to the Claude desktop app as an @-mention.
 
 Run from a Zed task. Builds a reference like `@src/foo.ts#L10-12`, switches to
-Claude, and pastes it into the focused prompt box (without sending). Your
-clipboard is restored afterwards.
+Claude, and appends it to the prompt box (without sending). paste.js does the
+pasting and puts your clipboard back exactly as it was.
 
 Zed only exposes the cursor position (ZED_ROW / ZED_COLUMN) and the selected
 text, not the selection range, so the range is worked out by finding the
@@ -14,9 +14,6 @@ import json
 import os
 import subprocess
 import sys
-import shutil
-import tempfile
-import time
 
 # "list": each reference is a list item, "- @file#L2-3: your comment".
 # "plain": "@file#L2-3 your comment", with a blank line between references.
@@ -108,16 +105,7 @@ def build_reference():
     return ref
 
 
-CLIPBOARD_HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "clipboard.js")
-
-
-def clipboard(*args):
-    """Run clipboard.js: save/restore every clipboard type, or set text."""
-    subprocess.run(["osascript", "-l", "JavaScript", CLIPBOARD_HELPER, *args], capture_output=True)
-
-
-def run_osascript(script):
-    return subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+PASTE_HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paste.js")
 
 
 def log_run(ref):
@@ -133,74 +121,39 @@ def log_run(ref):
         f.writelines(lines)
 
 
-def separator(existing):
-    """What to put before the new reference, given the prompt box's text."""
-    if not existing.strip():
-        return ""
-    wanted = "\n" if STYLE == "list" else "\n\n"
-    # Don't double up on line breaks the box already ends with.
-    trailing = len(existing) - len(existing.rstrip("\n"))
-    return wanted[min(trailing, len(wanted)):]
-
-
 def main():
     ref = build_reference()
     os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
     log_run(ref)
-    reference = f"- {ref}: " if STYLE == "list" else ref + " "
+    if STYLE == "list":
+        reference, separator = f"- {ref}: ", "\n"
+    else:
+        reference, separator = ref + " ", "\n\n"
 
-    # Save everything on the clipboard (images, files, formatted text) so it
-    # can be put back exactly; what this script puts there is marked transient
-    # so clipboard history tools skip it.
-    saved = tempfile.mkdtemp(prefix="send-to-claude-")
-    clipboard("save", saved)
-    try:
-        error = paste_into_claude(reference)
-        if not error:
-            time.sleep(0.3)
-            clipboard("restore", saved)
-    finally:
-        shutil.rmtree(saved, ignore_errors=True)
-    if error:
-        sys.exit(error)
-
-
-def paste_into_claude(reference):
-    """Paste into Claude's prompt box; return an error message on failure."""
-    # Read what's already in Claude's prompt box: select all, copy, then press
-    # Right to deselect and put the cursor at the end. If the box is empty,
-    # nothing is copied and the marker stays on the clipboard.
-    marker = f"send-to-claude-{time.time()}"
-    clipboard("set", marker)
-    subprocess.run(["open", "-b", CLAUDE_BUNDLE_ID])
-    result = run_osascript(
-        f'''
-        tell application id "{CLAUDE_BUNDLE_ID}" to activate
-        delay 0.35
-        tell application "System Events"
-            keystroke "a" using command down
-            keystroke "c" using command down
-            delay 0.15
-            key code 124
-        end tell
-        '''
+    # Bring Claude forward, then let paste.js do the rest in one process: it
+    # reads the prompt box, pastes, and puts the clipboard back as it was.
+    subprocess.Popen(["open", "-b", CLAUDE_BUNDLE_ID])
+    result = subprocess.run(
+        ["osascript", "-l", "JavaScript", PASTE_HELPER, CLAUDE_BUNDLE_ID, reference, separator],
+        capture_output=True,
+        text=True,
     )
-    if result.returncode != 0:
-        # Most likely Zed lacks Accessibility permission: leave the reference
-        # on the clipboard so it can be pasted by hand.
-        clipboard("set", reference)
-        run_osascript(
-            'display notification "Reference copied. Press Cmd+V in Claude '
-            '(grant Zed Accessibility access to paste automatically)." '
-            'with title "Send to Claude"'
+    status = result.stdout.strip()
+    if status != "ok":
+        hint = (
+            " (grant Zed Accessibility access to paste automatically)"
+            if status == "no-accessibility"
+            else ""
         )
-        return result.stderr.strip() or "paste failed"
-
-    copied = subprocess.run(["pbpaste"], capture_output=True, text=True).stdout
-    existing = "" if copied == marker else copied
-
-    clipboard("set", separator(existing) + reference)
-    return run_osascript('tell application "System Events" to keystroke "v" using command down').stderr.strip()
+        subprocess.run(
+            [
+                "osascript",
+                "-e",
+                f'display notification "Reference copied. Press Cmd+V in Claude{hint}." '
+                'with title "Send to Claude"',
+            ]
+        )
+        sys.exit(status or result.stderr.strip())
 
 
 if __name__ == "__main__":
