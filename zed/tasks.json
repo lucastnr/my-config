@@ -1,0 +1,26 @@
+// Static tasks configuration.
+[
+  {
+    "label": "Send selection to Claude",
+    "command": "/usr/bin/python3",
+    "args": ["/Users/lucas/.config/zed/scripts/send-to-claude.py"],
+    "use_new_terminal": false,
+    "allow_concurrent_runs": true,
+    "reveal": "never",
+    "hide": "always"
+  },
+  {
+    "label": "Open external terminal",
+    "command": "open -a \"iTerm\" \"$ZED_WORKTREE_ROOT\"",
+    "use_new_terminal": true,
+    "allow_concurrent_runs": false,
+    "reveal": "never"
+  },
+  {
+    "label": "claude",
+    "command": "claude",
+    "reveal": "always",
+    "use_new_terminal": true,
+    "allow_concurrent_runs": false
+  }
+]

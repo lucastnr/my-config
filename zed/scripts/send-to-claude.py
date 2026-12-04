@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Send the current Zed selection to the Claude desktop app as an @-mention.
+
+Run from a Zed task. Builds a reference like `@src/foo.ts#L10-12`, switches to
+Claude, and pastes it into the focused prompt box (without sending). Your
+clipboard is restored afterwards.
+
+Zed only exposes the cursor position (ZED_ROW / ZED_COLUMN) and the selected
+text, not the selection range, so the range is worked out by finding the
+selected text in the file next to the cursor.
+"""
+
+import os
+import subprocess
+import sys
+import time
+
+CLAUDE_BUNDLE_ID = "com.anthropic.claudefordesktop"
+# A second reference sent within this many seconds starts on a new line.
+NEW_LINE_WINDOW_SECONDS = 15 * 60
+STATE_FILE = os.path.expanduser("~/.cache/zed-send-to-claude.last")
+
+
+def line_col(text, offset):
+    """1-based (line, column) of a character offset."""
+    line = text.count("\n", 0, offset) + 1
+    col = offset - (text.rfind("\n", 0, offset) + 1) + 1
+    return line, col
+
+
+def selection_range(path, selected, row, col):
+    """Return (start_line, start_col, end_line, end_col), end exclusive."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        text = None
+
+    if text is not None:
+        candidates = []
+        i = text.find(selected)
+        while i != -1:
+            start = line_col(text, i)
+            end = line_col(text, i + len(selected))
+            if (row, col) in (start, end):
+                score = 0  # cursor sits exactly on one end of this match
+            elif start[0] <= row <= end[0]:
+                score = 1
+            else:
+                score = 2 + min(abs(row - start[0]), abs(row - end[0]))
+            candidates.append((score, start, end))
+            i = text.find(selected, i + 1)
+        if candidates:
+            _, start, end = min(candidates)
+            return start[0], start[1], end[0], end[1]
+
+    # File unreadable or unsaved changes: assume the cursor is at the end.
+    n = selected.count("\n")
+    return row - n, 1, row, col
+
+
+def build_reference():
+    rel = os.environ.get("ZED_RELATIVE_FILE") or os.environ.get("ZED_FILE")
+    if not rel:
+        sys.exit("No file open in Zed.")
+    path = os.environ.get("ZED_FILE", rel)
+    row = int(os.environ.get("ZED_ROW", "1"))
+    col = int(os.environ.get("ZED_COLUMN", "1"))
+    selected = os.environ.get("ZED_SELECTED_TEXT", "")
+
+    if not selected.strip():
+        return f"@{rel}#L{row}"
+
+    s_line, s_col, e_line, e_col = selection_range(path, selected, row, col)
+    # A selection of whole lines usually ends at column 1 of the next line.
+    if e_col == 1 and e_line > s_line:
+        e_line -= 1
+
+    ref = f"@{rel}#L{s_line}" if s_line == e_line else f"@{rel}#L{s_line}-{e_line}"
+
+    # Part of a single line: say which part, since #L only names lines.
+    if s_line == e_line and "\n" not in selected.strip("\n"):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                full_line = f.read().split("\n")[s_line - 1]
+        except (OSError, IndexError):
+            full_line = None
+        if full_line is None or selected.strip() != full_line.strip():
+            snippet = selected.strip().replace("`", "'")
+            ref += f" (`{snippet}`)"
+    return ref
+
+
+def run_osascript(script):
+    return subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+
+
+def main():
+    ref = build_reference()
+
+    now = time.time()
+    try:
+        recent = now - os.path.getmtime(STATE_FILE) < NEW_LINE_WINDOW_SECONDS
+    except OSError:
+        recent = False
+    payload = ("\n\n" if recent else "") + ref + " "
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    with open(STATE_FILE, "w") as f:
+        f.write(ref)
+
+    old_clipboard = subprocess.run(["pbpaste"], capture_output=True).stdout
+    subprocess.run(["pbcopy"], input=payload.encode())
+
+    subprocess.run(["open", "-b", CLAUDE_BUNDLE_ID])
+    result = run_osascript(
+        f'''
+        tell application id "{CLAUDE_BUNDLE_ID}" to activate
+        delay 0.35
+        tell application "System Events" to keystroke "v" using command down
+        '''
+    )
+    if result.returncode != 0:
+        # Most likely Zed lacks Accessibility permission: leave the reference
+        # on the clipboard so it can be pasted by hand.
+        run_osascript(
+            'display notification "Reference copied. Press Cmd+V in Claude '
+            '(grant Zed Accessibility access to paste automatically)." '
+            'with title "Send to Claude"'
+        )
+        sys.exit(result.stderr.strip())
+
+    time.sleep(0.3)
+    subprocess.run(["pbcopy"], input=old_clipboard)
+
+
+if __name__ == "__main__":
+    main()
