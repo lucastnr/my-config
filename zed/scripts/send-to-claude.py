@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import time
+from datetime import datetime
 
 # "list": each reference is a list item, "- @file#L2-3: your comment".
 # "plain": "@file#L2-3 your comment", with a blank line between references.
@@ -113,6 +114,55 @@ def run_osascript(script):
     return subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
 
 
+def message_sent_since(since):
+    """True if a message was sent in any Claude Code session after `since`.
+
+    Claude's prompt box can't be read from outside, but each sent message is
+    appended to a transcript under ~/.claude/projects, so a message sent after
+    the last reference means the box was emptied.
+    """
+    root = os.path.expanduser("~/.claude/projects")
+    try:
+        projects = os.listdir(root)
+    except OSError:
+        return False
+    for project in projects:
+        folder = os.path.join(root, project)
+        try:
+            names = os.listdir(folder)
+        except OSError:
+            continue
+        for name in names:
+            path = os.path.join(folder, name)
+            if not name.endswith(".jsonl"):
+                continue
+            try:
+                if os.path.getmtime(path) <= since:
+                    continue
+                with open(path, "rb") as f:
+                    f.seek(max(0, os.path.getsize(path) - 256 * 1024))
+                    tail = f.read().decode("utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in reversed(tail):
+                try:
+                    entry = json.loads(line)
+                    stamp = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00")).timestamp()
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue
+                if stamp <= since:
+                    break
+                if entry.get("type") != "user" or entry.get("isMeta"):
+                    continue
+                content = entry.get("message", {}).get("content")
+                if isinstance(content, list) and any(
+                    isinstance(c, dict) and c.get("type") == "tool_result" for c in content
+                ):
+                    continue
+                return True
+    return False
+
+
 def log_run(ref):
     entry = {k: v for k, v in os.environ.items() if k.startswith("ZED_")}
     entry["ref"] = ref
@@ -133,7 +183,8 @@ def main():
 
     now = time.time()
     try:
-        recent = now - os.path.getmtime(STATE_FILE) < NEW_LINE_WINDOW_SECONDS
+        last = os.path.getmtime(STATE_FILE)
+        recent = now - last < NEW_LINE_WINDOW_SECONDS and not message_sent_since(last)
     except OSError:
         recent = False
     if STYLE == "list":
