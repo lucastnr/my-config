@@ -5,7 +5,7 @@
 // Appends <reference> to the focused text box of the app, which the caller has
 // already asked to come to the front. In one process, to keep it fast:
 //   1. save everything on the clipboard (every item, every type)
-//   2. read the box: paste an invisible marker at the end, Cmd+A, Cmd+C,
+//   2. read the box: paste a marker at the end, Cmd+A, Cmd+C,
 //      then remove the marker and leave the cursor at the end
 //   3. paste the reference, with the separator first if the box had text
 //   4. put the clipboard back exactly as it was
@@ -19,8 +19,9 @@ ObjC.import("ApplicationServices");
 
 const TRANSIENT = "org.nspasteboard.TransientType";
 const KEY = { a: 0, c: 8, v: 9, backspace: 51, right: 124 };
-// Invisible separator: pasted into the box so it is never empty when copied.
-const MARKER = "\u2063";
+// Pasted at the end of the box so it is never empty when copied, then removed.
+// Plain ASCII, so no editor rewrites it.
+const MARKER = "<<stc>>";
 const pb = $.NSPasteboard.generalPasteboard;
 
 function sleep(seconds) {
@@ -105,7 +106,7 @@ function run(argv) {
   sleep(0.05);
 
   // Read the box. An empty box copies nothing, which looks the same as a key
-  // press the app wasn't ready for, so first paste an invisible marker at the
+  // press the app wasn't ready for, so first paste a marker at the
   // end: then a copy that worked always returns at least the marker. Retry
   // until one does.
   let copied = null;
@@ -122,14 +123,12 @@ function run(argv) {
     }
   }
   press(KEY.right, false);
-  let existing = copied || "";
-  let markers = 0;
-  while (existing.endsWith(MARKER)) {
-    existing = existing.slice(0, -MARKER.length);
-    markers++;
-  }
-  for (let i = 0; i < markers; i++) press(KEY.backspace, false);
-  existing = existing.split(MARKER).join("");
+  // Every marker sits at the very end of the box: delete them all. Whatever
+  // the app appended after the last one when copying is not part of the text.
+  const parts = (copied || "").split(MARKER);
+  const existing = parts[0];
+  const typed = (parts.length - 1) * MARKER.length;
+  for (let i = 0; i < typed; i++) press(KEY.backspace, false);
 
   let prefix = "";
   if (existing.trim()) {
