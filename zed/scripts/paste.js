@@ -23,7 +23,7 @@ const KEY = { a: 0, c: 8, v: 9, z: 6, backspace: 51, right: 124, down: 125 };
 // Plain ASCII, so no editor rewrites it.
 const MARKER = "^~^";
 // Pause after each key: Electron apps drop keys that arrive back to back.
-const KEY_GAP = 0.025;
+const KEY_GAP = 0.015;
 const pb = $.NSPasteboard.generalPasteboard;
 
 function sleep(seconds) {
@@ -125,7 +125,10 @@ function run(argv) {
       copied = ObjC.unwrap(pb.stringForType("public.utf8-plain-text")) || "";
     }
   }
+  // Deselect, twice and in two ways: if the selection survived, the paste
+  // below would replace everything in the box.
   press(KEY.right, false);
+  press(KEY.down, true);
 
   // Remove the markers again. Normally they sit at the very end.
   const parts = (copied || "").split(MARKER);
@@ -147,6 +150,7 @@ function run(argv) {
     prefix = separator.slice(Math.min(trailing, separator.length));
   }
   setText(prefix + reference);
+  press(KEY.down, true);
   press(KEY.v, true);
   const pastedAt = Date.now();
 
