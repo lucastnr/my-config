@@ -10,15 +10,19 @@ text, not the selection range, so the range is worked out by finding the
 selected text in the file next to the cursor.
 """
 
+import json
 import os
 import subprocess
 import sys
 import time
 
-CLAUDE_BUNDLE_ID = "com.anthropic.claudefordesktop"
+# Override with SEND_TO_CLAUDE_APP to paste into another app (handy for testing).
+CLAUDE_BUNDLE_ID = os.environ.get("SEND_TO_CLAUDE_APP", "com.anthropic.claudefordesktop")
 # A second reference sent within this many seconds starts on a new line.
 NEW_LINE_WINDOW_SECONDS = 15 * 60
 STATE_FILE = os.path.expanduser("~/.cache/zed-send-to-claude.last")
+# What Zed passed in on recent runs, for debugging.
+LOG_FILE = os.path.expanduser("~/.cache/zed-send-to-claude.log")
 
 
 def line_col(text, offset):
@@ -95,8 +99,23 @@ def run_osascript(script):
     return subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
 
 
+def log_run(ref):
+    entry = {k: v for k, v in os.environ.items() if k.startswith("ZED_")}
+    entry["ref"] = ref
+    try:
+        with open(LOG_FILE) as f:
+            lines = f.readlines()[-19:]
+    except OSError:
+        lines = []
+    lines.append(json.dumps(entry) + "\n")
+    with open(LOG_FILE, "w") as f:
+        f.writelines(lines)
+
+
 def main():
     ref = build_reference()
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    log_run(ref)
 
     now = time.time()
     try:
@@ -104,7 +123,6 @@ def main():
     except OSError:
         recent = False
     payload = ("\n\n" if recent else "") + ref + " "
-    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
     with open(STATE_FILE, "w") as f:
         f.write(ref)
 
