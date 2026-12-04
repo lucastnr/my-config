@@ -130,8 +130,10 @@ function run(argv) {
   // Remove the markers again. Normally they sit at the very end.
   const parts = (copied || "").split(MARKER);
   const markers = parts.length - 1;
-  const existing = parts.join("").replace(/\n$/, "");
-  if (markers > 0 && parts[markers].trim() === "") {
+  const atEnd = markers > 0 && parts[markers].trim() === "";
+  // Text after the last marker is only what the app appended when copying.
+  const existing = (atEnd ? parts.slice(0, markers) : parts).join("");
+  if (atEnd) {
     for (let i = 0; i < markers * MARKER.length; i++) press(KEY.backspace, false);
   } else {
     // A marker landed mid-text (Cmd+Down was lost): undo those pastes.
