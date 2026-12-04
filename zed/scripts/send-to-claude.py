@@ -81,6 +81,14 @@ def build_reference():
     if not selected.strip():
         return f"{mention}#L{row}"
 
+    # Whole file selected (Cmd+A): mention the file without line numbers.
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            if selected.strip() == f.read().strip():
+                return mention
+    except OSError:
+        pass
+
     s_line, s_col, e_line, e_col = selection_range(path, selected, row, col)
     # A selection of whole lines usually ends at column 1 of the next line.
     if e_col == 1 and e_line > s_line:
