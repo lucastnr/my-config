@@ -12,9 +12,10 @@
 	"agent_servers": {
 		"claude-acp": {
 			"default_config_options": {
-				"model": "default",
+				"fast": true,
+    "model": "default",
 				"mode": "plan",
-				"effort": "high"
+				"effort": "medium"
 			},
 			"favorite_config_option_values": {
 				"model": ["opus"]
