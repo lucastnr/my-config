@@ -72,15 +72,18 @@ def build_reference():
     col = int(os.environ.get("ZED_COLUMN", "1"))
     selected = os.environ.get("ZED_SELECTED_TEXT", "")
 
+    # Quote paths with spaces so the mention doesn't stop at the first space.
+    mention = f'@"{rel}"' if " " in rel else f"@{rel}"
+
     if not selected.strip():
-        return f"@{rel}#L{row}"
+        return f"{mention}#L{row}"
 
     s_line, s_col, e_line, e_col = selection_range(path, selected, row, col)
     # A selection of whole lines usually ends at column 1 of the next line.
     if e_col == 1 and e_line > s_line:
         e_line -= 1
 
-    ref = f"@{rel}#L{s_line}" if s_line == e_line else f"@{rel}#L{s_line}-{e_line}"
+    ref = f"{mention}#L{s_line}" if s_line == e_line else f"{mention}#L{s_line}-{e_line}"
 
     # Part of a single line: say which part, since #L only names lines.
     if s_line == e_line and "\n" not in selected.strip("\n"):
