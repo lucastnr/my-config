@@ -155,15 +155,18 @@ def main():
     saved = tempfile.mkdtemp(prefix="send-to-claude-")
     clipboard("save", saved)
     try:
-        paste_into_claude(reference)
+        error = paste_into_claude(reference)
+        if not error:
+            time.sleep(0.3)
+            clipboard("restore", saved)
     finally:
-        time.sleep(0.3)
-        clipboard("restore", saved)
         shutil.rmtree(saved, ignore_errors=True)
+    if error:
+        sys.exit(error)
 
 
 def paste_into_claude(reference):
-
+    """Paste into Claude's prompt box; return an error message on failure."""
     # Read what's already in Claude's prompt box: select all, copy, then press
     # Right to deselect and put the cursor at the end. If the box is empty,
     # nothing is copied and the marker stays on the clipboard.
@@ -191,13 +194,13 @@ def paste_into_claude(reference):
             '(grant Zed Accessibility access to paste automatically)." '
             'with title "Send to Claude"'
         )
-        sys.exit(result.stderr.strip())
+        return result.stderr.strip() or "paste failed"
 
     copied = subprocess.run(["pbpaste"], capture_output=True, text=True).stdout
     existing = "" if copied == marker else copied
 
     clipboard("set", separator(existing) + reference)
-    run_osascript('tell application "System Events" to keystroke "v" using command down')
+    return run_osascript('tell application "System Events" to keystroke "v" using command down').stderr.strip()
 
 
 if __name__ == "__main__":
