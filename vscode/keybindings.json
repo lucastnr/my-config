@@ -62,7 +62,7 @@
   },
   {
     "key": "ctrl+x",
-    "command": "workbench.action.terminal.focus",
+    "command": "workbench.action.terminal.focus"
   },
   {
     "key": "ctrl+shift+i",
@@ -71,5 +71,17 @@
       "kind": "source.addMissingImports",
       "apply": "first"
     }
+  },
+  {
+    "key": "cmd+k cmd+p",
+    "command": "github.copilot.interactiveEditor.generate"
+  },
+  {
+    "key": "shift+cmd+h",
+    "command": "-workbench.action.replaceInFiles"
+  },
+  {
+    "key": "shift+cmd+h",
+    "command": "workbench.view.extension.github-pull-requests"
   }
 ]

@@ -68,14 +68,14 @@
   "vsicons.dontShowNewVersionMessage": true,
   "bracketPairColorizer.depreciation-notice": false,
   "[html]": {
-    "editor.defaultFormatter": "vscode.html-language-features"
+    "editor.defaultFormatter": "ms-vsliveshare.vsliveshare"
   },
   "git.confirmSync": false,
   "redhat.telemetry.enabled": true,
   "git.autofetch": true,
   "tabnine.experimentalAutoImports": true,
   "[jsonc]": {
-    "editor.defaultFormatter": "vscode.json-language-features"
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
   "[css]": {
     "editor.defaultFormatter": "vscode.css-language-features"
@@ -87,7 +87,7 @@
   "editor.accessibilitySupport": "off",
   "[mdx]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode",
-    "source.fixAll.eslint": true,
+    "source.fixAll.eslint": true
   },
   "nxConsole.showNodeVersionOnStartup": false,
   "files.associations": {
@@ -96,7 +96,7 @@
     ".env.local": "env"
   },
   "firestorerules.usePrettierFormatter": true,
-  "workbench.preferredHighContrastColorTheme": "Default Dark Modern",
+  "workbench.preferredHighContrastColorTheme": "Dark Modern",
   "workbench.preferredDarkColorTheme": "Dark+ Pure Black (OLED)",
   "workbench.preferredHighContrastLightColorTheme": "GitHub Light High Contrast",
   "workbench.preferredLightColorTheme": "Atom One Light",
@@ -105,7 +105,8 @@
     "*": true,
     "plaintext": false,
     "markdown": true,
-    "scminput": false
+    "scminput": false,
+    "python": false
   },
   "editor.scrollbar.horizontal": "auto",
   "editor.scrollbar.vertical": "auto",
@@ -125,13 +126,16 @@
     ".editor-actions": "display: none"
   },
   "apc.activityBar": {
-    "position": "bottom",
     "hideSettings": true
   },
   "apc.font.family": "Inter",
   "editor.fontSize": 13,
   "editor.cursorBlinking": "phase",
   "editor.minimap.enabled": false,
+  "window.zoomLevel": 2,
+  "terminal.integrated.defaultProfile.osx": "zsh",
+  "github.copilot.nextEditSuggestions.enabled": true,
+  "githubPullRequests.pullBranch": "never",
   "explorer.fileNesting.enabled": true,
   "explorer.fileNesting.patterns": {
     "tsconfig.json": "tsconfig.*.json",
@@ -175,6 +179,9 @@
   "editor.fontLigatures": false,
   "tailwind-fold.autoFold": false,
   "[typescript]": {
+    "editor.defaultFormatter": "rvest.vs-code-prettier-eslint"
+  },
+  "[javascript]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
   "[prisma]": {
@@ -183,11 +190,40 @@
   "[typescriptreact]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
-  "prisma.showPrismaDataPlatformNotification": false,
-  "github.copilot.editor.enableAutoCompletions": true,
   "[hosts]": {
     "editor.defaultFormatter": "foxundermoon.shell-format"
   },
-  "window.zoomLevel": 2,
-  "workbench.activityBar.location": "hidden"
+  "githubPullRequests.hideViewedFiles": true,
+  "githubPullRequests.fileListLayout": "tree",
+  "claudeCode.preferredLocation": "panel",
+  "githubPullRequests.ignoreSubmodules": true,
+  "githubPullRequests.queries": [
+    {
+      "label": "Local Pull Request Branches",
+      "query": "default"
+    },
+    {
+      "label": "Waiting For My Review",
+      "query": "repo:${owner}/${repository} is:open -label:Approved draft:false -author:@me"
+    },
+    {
+      "label": "Created By Me",
+      "query": "repo:${owner}/${repository} is:open author:${user}"
+    },
+    {
+      "label": "All Open",
+      "query": "default"
+    }
+  ],
+  "json.schemaDownload.trustedDomains": {
+    "https://schemastore.azurewebsites.net/": true,
+    "https://raw.githubusercontent.com/microsoft/vscode/": true,
+    "https://raw.githubusercontent.com/devcontainers/spec/": true,
+    "https://www.schemastore.org/": true,
+    "https://json.schemastore.org/": true,
+    "https://spec.openapis.org/": true,
+    "https://json-schema.org/": true,
+    "https://developer.microsoft.com/json-schemas/": true,
+    "https://biomejs.dev": true
+  }
 }
