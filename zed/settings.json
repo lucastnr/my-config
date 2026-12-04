@@ -12,7 +12,7 @@
 	"agent_servers": {
 		"claude-acp": {
 			"default_config_options": {
-				"fast": true,
+				"fast": false,
     "model": "default",
 				"mode": "plan",
 				"effort": "medium"
