@@ -16,6 +16,9 @@ import subprocess
 import sys
 import time
 
+# "list": each reference is a list item, "- @file#L2-3: your comment".
+# "plain": "@file#L2-3 your comment", with a blank line between references.
+STYLE = "list"
 # Override with SEND_TO_CLAUDE_APP to paste into another app (handy for testing).
 CLAUDE_BUNDLE_ID = os.environ.get("SEND_TO_CLAUDE_APP", "com.anthropic.claudefordesktop")
 # A second reference sent within this many seconds starts on a new line.
@@ -125,7 +128,10 @@ def main():
         recent = now - os.path.getmtime(STATE_FILE) < NEW_LINE_WINDOW_SECONDS
     except OSError:
         recent = False
-    payload = ("\n\n" if recent else "") + ref + " "
+    if STYLE == "list":
+        payload = ("\n" if recent else "") + f"- {ref}: "
+    else:
+        payload = ("\n\n" if recent else "") + ref + " "
     with open(STATE_FILE, "w") as f:
         f.write(ref)
 
