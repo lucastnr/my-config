@@ -61,7 +61,7 @@
 		"context": "Editor",
 		"bindings": {
 			"cmd-k p": "workspace::CopyRelativePath",
-			"cmd-alt-c": [
+			"alt-c": [
 				"task::Spawn",
 				{
 					"task_name": "Send selection to Claude"
