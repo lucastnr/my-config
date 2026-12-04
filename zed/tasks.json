@@ -4,6 +4,8 @@
     "label": "Send selection to Claude",
     "command": "/usr/bin/python3",
     "args": ["/Users/lucas/.config/zed/scripts/send-to-claude.py"],
+    // Plain sh, so the task doesn't wait ~1s for .zshrc to load.
+    "shell": { "program": "/bin/sh" },
     "use_new_terminal": false,
     "allow_concurrent_runs": true,
     "reveal": "never",
