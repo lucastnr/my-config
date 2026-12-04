@@ -5,8 +5,8 @@
 // Appends <reference> to the focused text box of the app, which the caller has
 // already asked to come to the front. In one process, to keep it fast:
 //   1. save everything on the clipboard (every item, every type)
-//   2. read the box: paste a marker at the end, Cmd+A, Cmd+C,
-//      then remove the marker and leave the cursor at the end
+//   2. read the box: paste a marker at the end, Cmd+A, Cmd+C, then remove the
+//      marker and leave the cursor at the end
 //   3. paste the reference, with the separator first if the box had text
 //   4. put the clipboard back exactly as it was
 // What this script writes to the clipboard is marked
@@ -18,10 +18,12 @@ ObjC.import("CoreGraphics");
 ObjC.import("ApplicationServices");
 
 const TRANSIENT = "org.nspasteboard.TransientType";
-const KEY = { a: 0, c: 8, v: 9, backspace: 51, right: 124 };
+const KEY = { a: 0, c: 8, v: 9, z: 6, backspace: 51, right: 124, down: 125 };
 // Pasted at the end of the box so it is never empty when copied, then removed.
 // Plain ASCII, so no editor rewrites it.
-const MARKER = "<<stc>>";
+const MARKER = "^~^";
+// Pause after each key: Electron apps drop keys that arrive back to back.
+const KEY_GAP = 0.025;
 const pb = $.NSPasteboard.generalPasteboard;
 
 function sleep(seconds) {
@@ -44,6 +46,7 @@ function press(key, command) {
     $.CGEventSetFlags(event, command ? $.kCGEventFlagMaskCommand : 0);
     $.CGEventPost($.kCGHIDEventTap, event);
   }
+  sleep(KEY_GAP);
 }
 
 function saveClipboard() {
@@ -106,15 +109,15 @@ function run(argv) {
   sleep(0.05);
 
   // Read the box. An empty box copies nothing, which looks the same as a key
-  // press the app wasn't ready for, so first paste a marker at the
-  // end: then a copy that worked always returns at least the marker. Retry
-  // until one does.
+  // press the app wasn't ready for, so first paste a marker at the end
+  // (Cmd+Down, Cmd+V): then a copy that worked always returns at least the
+  // marker. Retry until one does. Nothing is selected while pasting, so a
+  // lost key can't replace what's in the box.
   let copied = null;
   for (let attempt = 0; attempt < 5 && copied === null; attempt++) {
     setText(MARKER);
     const before = pb.changeCount;
-    press(KEY.a, true);
-    press(KEY.right, false);
+    press(KEY.down, true);
     press(KEY.v, true);
     press(KEY.a, true);
     press(KEY.c, true);
@@ -123,12 +126,18 @@ function run(argv) {
     }
   }
   press(KEY.right, false);
-  // Every marker sits at the very end of the box: delete them all. Whatever
-  // the app appended after the last one when copying is not part of the text.
+
+  // Remove the markers again. Normally they sit at the very end.
   const parts = (copied || "").split(MARKER);
-  const existing = parts[0];
-  const typed = (parts.length - 1) * MARKER.length;
-  for (let i = 0; i < typed; i++) press(KEY.backspace, false);
+  const markers = parts.length - 1;
+  const existing = parts.join("").replace(/\n$/, "");
+  if (markers > 0 && parts[markers].trim() === "") {
+    for (let i = 0; i < markers * MARKER.length; i++) press(KEY.backspace, false);
+  } else {
+    // A marker landed mid-text (Cmd+Down was lost): undo those pastes.
+    for (let i = 0; i < markers; i++) press(KEY.z, true);
+    press(KEY.down, true);
+  }
 
   let prefix = "";
   if (existing.trim()) {
