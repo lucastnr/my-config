@@ -117,8 +117,9 @@ function run(argv) {
   }
   setText(prefix + reference);
   press(KEY.v, true);
+  const pastedAt = Date.now();
 
   sleep(0.3);
   restoreClipboard(saved);
-  return "ok";
+  return `ok ${pastedAt}`;
 }

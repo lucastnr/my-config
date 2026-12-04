@@ -14,6 +14,9 @@ import json
 import os
 import subprocess
 import sys
+import time
+
+STARTED = time.time()
 
 # "list": each reference is a list item, "- @file#L2-3: your comment".
 # "plain": "@file#L2-3 your comment", with a blank line between references.
@@ -108,9 +111,14 @@ def build_reference():
 PASTE_HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "paste.js")
 
 
-def log_run(ref):
+def log_run(ref, status):
     entry = {k: v for k, v in os.environ.items() if k.startswith("ZED_")}
     entry["ref"] = ref
+    # Epoch seconds: script start, Cmd+V pressed, script end.
+    entry["started"] = round(STARTED, 3)
+    if status.startswith("ok "):
+        entry["pasted"] = round(float(status.split()[1]) / 1000, 3)
+    entry["finished"] = round(time.time(), 3)
     try:
         with open(LOG_FILE) as f:
             lines = f.readlines()[-19:]
@@ -123,8 +131,6 @@ def log_run(ref):
 
 def main():
     ref = build_reference()
-    os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
-    log_run(ref)
     if STYLE == "list":
         reference, separator = f"- {ref}: ", "\n"
     else:
@@ -139,7 +145,9 @@ def main():
         text=True,
     )
     status = result.stdout.strip()
-    if status != "ok":
+    os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+    log_run(ref, status)
+    if not status.startswith("ok"):
         hint = (
             " (grant Zed Accessibility access to paste automatically)"
             if status == "no-accessibility"
