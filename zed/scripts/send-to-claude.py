@@ -15,16 +15,12 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime
 
 # "list": each reference is a list item, "- @file#L2-3: your comment".
 # "plain": "@file#L2-3 your comment", with a blank line between references.
 STYLE = "list"
 # Override with SEND_TO_CLAUDE_APP to paste into another app (handy for testing).
 CLAUDE_BUNDLE_ID = os.environ.get("SEND_TO_CLAUDE_APP", "com.anthropic.claudefordesktop")
-# A second reference sent within this many seconds starts on a new line.
-NEW_LINE_WINDOW_SECONDS = 15 * 60
-STATE_FILE = os.path.expanduser("~/.cache/zed-send-to-claude.last")
 # What Zed passed in on recent runs, for debugging.
 LOG_FILE = os.path.expanduser("~/.cache/zed-send-to-claude.log")
 
@@ -114,55 +110,6 @@ def run_osascript(script):
     return subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
 
 
-def message_sent_since(since):
-    """True if a message was sent in any Claude Code session after `since`.
-
-    Claude's prompt box can't be read from outside, but each sent message is
-    appended to a transcript under ~/.claude/projects, so a message sent after
-    the last reference means the box was emptied.
-    """
-    root = os.path.expanduser("~/.claude/projects")
-    try:
-        projects = os.listdir(root)
-    except OSError:
-        return False
-    for project in projects:
-        folder = os.path.join(root, project)
-        try:
-            names = os.listdir(folder)
-        except OSError:
-            continue
-        for name in names:
-            path = os.path.join(folder, name)
-            if not name.endswith(".jsonl"):
-                continue
-            try:
-                if os.path.getmtime(path) <= since:
-                    continue
-                with open(path, "rb") as f:
-                    f.seek(max(0, os.path.getsize(path) - 256 * 1024))
-                    tail = f.read().decode("utf-8", errors="replace").splitlines()
-            except OSError:
-                continue
-            for line in reversed(tail):
-                try:
-                    entry = json.loads(line)
-                    stamp = datetime.fromisoformat(entry["timestamp"].replace("Z", "+00:00")).timestamp()
-                except (ValueError, KeyError, TypeError, AttributeError):
-                    continue
-                if stamp <= since:
-                    break
-                if entry.get("type") != "user" or entry.get("isMeta"):
-                    continue
-                content = entry.get("message", {}).get("content")
-                if isinstance(content, list) and any(
-                    isinstance(c, dict) and c.get("type") == "tool_result" for c in content
-                ):
-                    continue
-                return True
-    return False
-
-
 def log_run(ref):
     entry = {k: v for k, v in os.environ.items() if k.startswith("ZED_")}
     entry["ref"] = ref
@@ -176,44 +123,58 @@ def log_run(ref):
         f.writelines(lines)
 
 
+def separator(existing):
+    """What to put before the new reference, given the prompt box's text."""
+    if not existing.strip():
+        return ""
+    wanted = "\n" if STYLE == "list" else "\n\n"
+    # Don't double up on line breaks the box already ends with.
+    trailing = len(existing) - len(existing.rstrip("\n"))
+    return wanted[min(trailing, len(wanted)):]
+
+
 def main():
     ref = build_reference()
-    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
     log_run(ref)
-
-    now = time.time()
-    try:
-        last = os.path.getmtime(STATE_FILE)
-        recent = now - last < NEW_LINE_WINDOW_SECONDS and not message_sent_since(last)
-    except OSError:
-        recent = False
-    if STYLE == "list":
-        payload = ("\n" if recent else "") + f"- {ref}: "
-    else:
-        payload = ("\n\n" if recent else "") + ref + " "
-    with open(STATE_FILE, "w") as f:
-        f.write(ref)
+    reference = f"- {ref}: " if STYLE == "list" else ref + " "
 
     old_clipboard = subprocess.run(["pbpaste"], capture_output=True).stdout
-    subprocess.run(["pbcopy"], input=payload.encode())
 
+    # Read what's already in Claude's prompt box: select all, copy, then press
+    # Right to deselect and put the cursor at the end. If the box is empty,
+    # nothing is copied and the marker stays on the clipboard.
+    marker = f"send-to-claude-{time.time()}"
+    subprocess.run(["pbcopy"], input=marker.encode())
     subprocess.run(["open", "-b", CLAUDE_BUNDLE_ID])
     result = run_osascript(
         f'''
         tell application id "{CLAUDE_BUNDLE_ID}" to activate
         delay 0.35
-        tell application "System Events" to keystroke "v" using command down
+        tell application "System Events"
+            keystroke "a" using command down
+            keystroke "c" using command down
+            delay 0.15
+            key code 124
+        end tell
         '''
     )
     if result.returncode != 0:
         # Most likely Zed lacks Accessibility permission: leave the reference
         # on the clipboard so it can be pasted by hand.
+        subprocess.run(["pbcopy"], input=reference.encode())
         run_osascript(
             'display notification "Reference copied. Press Cmd+V in Claude '
             '(grant Zed Accessibility access to paste automatically)." '
             'with title "Send to Claude"'
         )
         sys.exit(result.stderr.strip())
+
+    copied = subprocess.run(["pbpaste"], capture_output=True, text=True).stdout
+    existing = "" if copied == marker else copied
+
+    subprocess.run(["pbcopy"], input=(separator(existing) + reference).encode())
+    run_osascript('tell application "System Events" to keystroke "v" using command down')
 
     time.sleep(0.3)
     subprocess.run(["pbcopy"], input=old_clipboard)
