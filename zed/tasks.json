@@ -13,7 +13,7 @@
   },
   {
     "label": "Open external terminal",
-    "command": "open -a \"iTerm\" \"$ZED_WORKTREE_ROOT\"",
+    "command": "open -a \"Rex\" \"$ZED_WORKTREE_ROOT\"",
     "use_new_terminal": true,
     "allow_concurrent_runs": false,
     "reveal": "never"
