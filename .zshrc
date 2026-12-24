@@ -91,7 +91,42 @@ alias r='source ~/.zshrc'
 alias search_alias='alias | grep'
 alias p='pnpm'
 alias ghpr='gh pr create --web --assignee @me'
-alias gcm='cat ~/.claude/commands/gen-commit-msg.md | claude -p --dangerously-skip-permissions --model haiku'
+gcm() {
+  if git diff --cached --quiet; then
+    echo "gcm: nothing staged"
+    return 1
+  fi
+
+  local message_file answer
+  message_file=$(mktemp) || return 1
+
+  echo "gcm: drafting the commit message..."
+  {
+    cat ~/.claude/skills/gen-commit-msg/SKILL.md
+    printf '\n\n---\nYou are running headless, so nobody can answer you. Do Steps 1 to 3 only.\nPrint the final commit message as plain text and nothing else: no markdown, no blockquote, no divider, no notes, no question.\nNever run git commit, git add or git push.\n'
+  } | claude -p --model haiku --allowedTools 'Bash(git:*)' 'Read' 'Glob' 'Grep' > "$message_file"
+
+  if [[ ! -s "$message_file" ]]; then
+    echo "gcm: no message came back"
+    rm -f "$message_file"
+    return 1
+  fi
+
+  echo
+  cat "$message_file"
+  echo
+  read "answer?Commit with this message? [y]es / [e]dit / [n]o: "
+
+  case "$answer" in
+    y | Y) git commit --file "$message_file" ;;
+    e | E) git commit --edit --file "$message_file" ;;
+    *) echo "gcm: nothing committed" ;;
+  esac
+
+  local commit_status=$?
+  rm -f "$message_file"
+  return $commit_status
+}
 alias yt-mp3='yt-dlp -x --audio-format mp3 -o "~/Downloads/%(title)s.%(ext)s"'
 alias editzs='nvim ~/.zshrc'
 alias ghprv='gh pr view --web'
