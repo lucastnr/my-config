@@ -91,7 +91,8 @@ alias r='source ~/.zshrc'
 alias search_alias='alias | grep'
 alias p='pnpm'
 alias ghpr='gh pr create --web --assignee @me'
-gcm() {
+unalias gcm 2>/dev/null
+function gcm {
   if git diff --cached --quiet; then
     echo "gcm: nothing staged"
     return 1
